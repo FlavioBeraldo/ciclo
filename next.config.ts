@@ -1,11 +1,17 @@
 import type { NextConfig } from 'next'
 import wpSlugs from './src/data/wp-slugs.json'
 
+const frameworksPdf = ['./content/materiais/Ciclo-2027-Caderno-de-Decisoes.pdf']
+
 const nextConfig: NextConfig = {
   output: 'standalone',
   // Os posts do Keystatic (content/blog) são lidos do filesystem em runtime
   // (listagem do blog, ISR e sitemap); sem isso eles ficam fora do trace de deploy.
   outputFileTracingIncludes: {
+    '/frameworks-para-decisoes-estrategicas-no-ecommerce': frameworksPdf,
+    '/api/frameworks/download': frameworksPdf,
+    '/api/pipedrive': frameworksPdf,
+    '/api/auth/linkedin/callback': frameworksPdf,
     '/blog': ['./content/blog/**/*'],
     '/blog/[slug]': ['./content/blog/**/*'],
     '/sitemap.xml': ['./content/blog/**/*'],

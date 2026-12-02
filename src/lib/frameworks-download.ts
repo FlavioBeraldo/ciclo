@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { NextResponse } from 'next/server'
 import { frameworksMaterial } from './lead-materials'
 
@@ -6,39 +8,14 @@ export const downloadCookie = 'ciclo_frameworks_download'
 export const linkedinReceiptCookie = 'ciclo_frameworks_li_receipt'
 const lifetime = 24 * 60 * 60
 
-const storageObject = '/storage/v1/object/authenticated/materiais-ciclo/Ciclo-2027-Caderno-de-Decisoes.pdf'
+const pdfPath = join(process.cwd(), 'content/materiais/Ciclo-2027-Caderno-de-Decisoes.pdf')
 
-function httpsUrl(value?: string) {
-  try {
-    const url = new URL(value ?? '')
-    return url.protocol === 'https:' ? url : undefined
-  } catch {
-    return undefined
-  }
-}
-
-export async function fetchFrameworksPdf(method: 'GET' | 'HEAD') {
-  const options = {
-    method,
-    cache: 'no-store' as const,
-    signal: AbortSignal.timeout(method === 'HEAD' ? 4000 : 15000),
-  }
-  const configuredUrl = httpsUrl(process.env.FRAMEWORKS_PDF_URL)
-  if (configuredUrl) return fetch(configuredUrl, options).catch(() => null)
-
-  const supabase = httpsUrl(process.env.SUPABASE_URL)
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!supabase || !key) return null
-
-  return fetch(new URL(storageObject, supabase), {
-    ...options,
-    redirect: 'error',
-    headers: { apikey: key, Authorization: `Bearer ${key}` },
-  }).catch(() => null)
+export function readFrameworksPdf() {
+  return readFile(pdfPath)
 }
 
 export async function hasFrameworksPdf() {
-  return (await fetchFrameworksPdf('HEAD'))?.ok === true
+  return stat(pdfPath).then(file => file.isFile() && file.size > 0, () => false)
 }
 
 function sign(data: string) {

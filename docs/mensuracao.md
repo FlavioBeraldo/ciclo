@@ -91,11 +91,7 @@ Rota: `/frameworks-para-decisoes-estrategicas-no-ecommerce`. O formulário usa
 as regras do Playbook e registra o negócio no mesmo funil, com a origem da aula
 no objetivo e em `material` no campo de atribuição. O download usa um recibo
 assinado de cadastro. Inclua os WebP em `public/frameworks/`, liste os nomes
-em ordem no `slides.json` da rota. Envie o original
-`Ciclo-2027-Caderno-de-Decisoes.pdf` ao bucket privado `materiais-ciclo` no
-Supabase usado pelo site. O servidor consulta o arquivo com a conexão privada já
-existente. `FRAMEWORKS_PDF_URL` é uma alternativa opcional e deve responder a
-`HEAD` e `GET` sobre HTTPS.
+em ordem no `slides.json` da rota. O original fica em `content/materiais/` e a rota de download exige recibo de cadastro.
 
 | Sinal | Configuração nas plataformas |
 |---|---|
