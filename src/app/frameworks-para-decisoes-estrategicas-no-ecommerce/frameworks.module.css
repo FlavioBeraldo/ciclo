@@ -23,18 +23,18 @@
   inset: 0 0 auto;
   height: clamp(46rem, 94vw, 84rem);
   background:
-    repeating-radial-gradient(ellipse at 15% -17%, transparent 0 51px, #ffffff17 52px 53px, transparent 54px 73px),
-    repeating-radial-gradient(ellipse at 97% 38%, transparent 0 90px, #ffffff0f 91px 92px, transparent 93px 115px);
-  mask-image: linear-gradient(#000 0%, #000 55%, transparent 95%);
+    radial-gradient(ellipse 48rem 25rem at 2% 0, transparent 99.5%, #ffffff0e 99.8%, transparent 100%),
+    radial-gradient(ellipse 58rem 32rem at 2% 0, transparent 99.5%, #ffffff09 99.8%, transparent 100%),
+    radial-gradient(ellipse 25rem 38rem at 104% 29rem, transparent 99.5%, #ffffff0d 99.8%, transparent 100%);
+  mask-image: linear-gradient(#000 0%, #000 59%, transparent 92%);
 }
 
 .page::after {
-  inset: clamp(26rem, 56vw, 50rem) auto auto -18rem;
-  width: clamp(31rem, 64vw, 57rem);
+  inset: clamp(34rem, 60vw, 55rem) auto auto -22rem;
+  width: clamp(33rem, 64vw, 54rem);
   aspect-ratio: 1;
-  border: 1px solid #ffffff17;
+  border: 1px solid #ffffff0c;
   border-radius: 50%;
-  box-shadow: 0 0 0 2rem #ffffff08, 0 0 0 5rem #ffffff06, 0 0 0 9rem #ffffff04;
 }
 
 .hero {
@@ -165,7 +165,7 @@
   background: #161616;
 }
 
-.slide { position: relative; aspect-ratio: 16 / 9; }
+.slide { position: relative; aspect-ratio: 720 / 836; }
 .slide img { object-fit: contain; }
 
 .slideControls {

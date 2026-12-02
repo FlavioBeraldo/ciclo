@@ -277,7 +277,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
     )
   }
 
-  const linkedinVisible = !previewOnly && LINKEDIN_ENABLED && !liError && showLiButton
+  const linkedinVisible = LINKEDIN_ENABLED && !liError && showLiButton
   return (
     <form onChange={trackStart} onSubmit={event => {
       if (previewOnly || !checkProfile()) { event.preventDefault(); return }
@@ -291,20 +291,22 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
       {linkedinVisible && (
         <>
           <div>
-            <a href={isFrameworks ? '/api/auth/linkedin?material=frameworks' : '/api/auth/linkedin'}
-              onClick={() => {
+            <a href={previewOnly ? undefined : isFrameworks ? '/api/auth/linkedin?material=frameworks' : '/api/auth/linkedin'}
+              aria-disabled={previewOnly || undefined}
+              onClick={event => {
+                if (previewOnly) { event.preventDefault(); return }
                 trackStart()
                 try {
                   if (missing) sessionStorage.removeItem(key)
                   else sessionStorage.setItem(key, JSON.stringify({ createdAt: Date.now(), answers: profile }))
                 } catch { /* O acesso pelo LinkedIn funciona sem armazenamento da aba. */ }
               }}
-              className="flex items-center justify-center gap-2 w-full bg-white border border-[#1A1917]/15 rounded-xl px-5 py-3.5 text-sm font-semibold text-[#1A1917] hover:border-[#2B6B9B] hover:text-[#2B6B9B] transition-colors"
+              className="flex items-center justify-center gap-2 w-full bg-white border border-[#1A1917]/15 rounded-xl px-5 py-3.5 text-sm font-semibold text-[#1A1917] hover:border-[#2B6B9B] hover:text-[#2B6B9B] transition-colors aria-disabled:opacity-60"
             >
               <LinkedinIcon className="w-4 h-4" /> Continuar com LinkedIn
             </a>
             <p className="text-[11px] text-[#6E6A60] text-center mt-1.5">
-              Um clique e o download começa — só lemos seu nome e e-mail.
+              {previewOnly ? 'O acesso pelo LinkedIn será liberado junto com o download.' : 'Um clique e o download começa — só lemos seu nome e e-mail.'}
             </p>
           </div>
           <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-[#6E6A60]">
@@ -330,7 +332,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
           {emailError && (
             <p id="playbook-email-error" className={errorClass}>
               {emailError}
-              {emailError === corporateEmailMessage && linkedinVisible && ' Para usar seu e-mail pessoal, continue com o LinkedIn.'}
+              {emailError === corporateEmailMessage && linkedinVisible && !previewOnly && ' Para usar seu e-mail pessoal, continue com o LinkedIn.'}
             </p>
           )}
         </div>
