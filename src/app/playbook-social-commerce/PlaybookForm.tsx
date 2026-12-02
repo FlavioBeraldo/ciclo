@@ -155,7 +155,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
           attribution,
           form: material.form,
           method: 'linkedin',
-          contentName: material.slug,
+          contentName: isFrameworks ? frameworksMaterial.conversionLabel : material.slug,
           ...(isFrameworks ? { extra: { lead_term: attribution.term, lead_content: attribution.content } } : {}),
         })
         if (draft) void saveProfile(eid, draft).catch(() => {})
@@ -186,7 +186,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
         attribution,
         form: material.form,
         method: 'manual',
-        contentName: material.slug,
+        contentName: isFrameworks ? frameworksMaterial.conversionLabel : material.slug,
         ...(isFrameworks ? { extra: { lead_term: attribution.term, lead_content: attribution.content } } : {}),
         userData: { email: data.email, phone_number: data.phone, ...splitName(data.name) },
       })

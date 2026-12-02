@@ -108,7 +108,7 @@ export async function GET(req: NextRequest) {
             pipelineHint: 'Playbook',
             attribution: attributionFromRequestCookies(req.cookies),
             linkedin: profile,
-            extraMerge: { event_id: eventId, ...(isFrameworks ? { material: material.slug } : {}), ...(isInternalEmail(profile.email) ? { internal: true } : {}) },
+            extraMerge: { event_id: eventId, ...(isFrameworks ? { material: material.slug, conversion_label: frameworksMaterial.conversionLabel } : {}), ...(isInternalEmail(profile.email) ? { internal: true } : {}) },
           })
           created = result.success
           personId = result.personId
@@ -154,7 +154,7 @@ export async function GET(req: NextRequest) {
             ...client,
           },
           customData: {
-            content_name: material.slug,
+            content_name: isFrameworks ? frameworksMaterial.conversionLabel : material.slug,
             content_category: 'material',
             lead_type: material.form,
             method: 'linkedin',

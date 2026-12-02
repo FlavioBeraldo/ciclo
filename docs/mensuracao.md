@@ -93,6 +93,10 @@ no objetivo e em `material` no campo de atribuição. O download usa um recibo
 assinado de cadastro. Inclua os WebP em `public/frameworks/`, liste os nomes
 em ordem no `slides.json` da rota. O original fica em `content/materiais/` e a rota de download exige recibo de cadastro.
 
+O rótulo da conversão é `framework 27`: `content_name` no dataLayer e na Meta CAPI,
+e `conversion_label` na atribuição do negócio no Pipedrive. Usar esse nome de exibição
+nas ações dedicadas de Google Ads e LinkedIn Ads.
+
 | Sinal | Configuração nas plataformas |
 |---|---|
 | `page_view` | Coleta existente do site. Filtrar pelo caminho da aula no GA4. |

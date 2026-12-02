@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
       pipelineHint,
       attribution,
       linkedin: liProfile,
-      extraMerge: { event_id: eventId, ...(isFrameworks ? { material: material.slug } : {}), ...(internal ? { internal: true } : {}) },
+      extraMerge: { event_id: eventId, ...(isFrameworks ? { material: material.slug, conversion_label: frameworksMaterial.conversionLabel } : {}), ...(internal ? { internal: true } : {}) },
     })
 
     if (!result.success) {
@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
         },
         customData: {
           ...(material
-            ? { content_name: material.slug, content_category: 'material', lead_type: material.form }
+            ? { content_name: isFrameworks ? frameworksMaterial.conversionLabel : material.slug, content_category: 'material', lead_type: material.form }
             : { content_name: 'fale-com-especialista', content_category: 'contato', lead_type: 'contato' }),
           lead_source: attr.source,
           lead_medium: attr.medium,
