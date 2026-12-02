@@ -61,6 +61,27 @@ export function splitName(full: string | undefined): { first_name?: string; last
 
 const pending = new Map<string, () => void>()
 
+const TAGS_READY_TIMEOUT_MS = 8000
+
+/**
+ * Executa `run` depois que o GTM processou o carregamento da página (gtm.load).
+ * Conversões publicadas logo na hidratação (volta do OAuth do LinkedIn) chegavam
+ * antes das tags base (Meta Base Pixel, Insight Tag) e o Lead/lintrk se perdia.
+ * Nunca espera mais que ~8s: depois disso publica mesmo assim.
+ */
+export function whenTagsReady(run: () => void): void {
+  if (typeof window === 'undefined') return
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const loaded = () => ((window as any).dataLayer ?? []).some((e: { event?: string }) => e?.event === 'gtm.load')
+  if (loaded()) return run()
+  const started = Date.now()
+  const timer = window.setInterval(() => {
+    if (!loaded() && Date.now() - started < TAGS_READY_TIMEOUT_MS) return
+    window.clearInterval(timer)
+    run()
+  }, 100)
+}
+
 /**
  * Publica a conversão no dataLayer. Resolve o callback do GTM (eventCallback)
  * para que `waitForTags` possa aguardar os tags dispararem antes de um redirect.
