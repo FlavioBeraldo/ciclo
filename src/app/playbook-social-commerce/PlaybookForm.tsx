@@ -91,6 +91,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
   previewOnly?: boolean
 }) {
   const isFrameworks = variant === 'frameworks'
+  const linkedinEnabled = isFrameworks || LINKEDIN_ENABLED
   const material = isFrameworks ? frameworksMaterial : playbookMaterial
   const key = isFrameworks ? `${linkedinDraftKey}_frameworks` : linkedinDraftKey
   const started = useRef(false)
@@ -128,7 +129,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
   // Volta do OAuth: o cadastro já foi feito no servidor (callback) ->
   // mostra o sucesso direto e dispara o download, sem formulário
   useEffect(() => {
-    if (!LINKEDIN_ENABLED || previewOnly) return
+    if (!linkedinEnabled || previewOnly) return
     const params = new URLSearchParams(window.location.search)
     const li = params.get('li')
     if (li === 'done' && (!isFrameworks || linkedinReceipt === (params.get('eid') ?? 'linkedin'))) {
@@ -173,7 +174,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
       takeLinkedInDraft(key)
       setLiError(true)
     }
-  }, [isFrameworks, key, linkedinReceipt, material, previewOnly])
+  }, [isFrameworks, key, linkedinEnabled, linkedinReceipt, material, previewOnly])
 
   const onSubmit = async (data: FormData) => {
     const attribution = getAttributionPayload()
@@ -277,13 +278,13 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
     )
   }
 
-  const linkedinVisible = LINKEDIN_ENABLED && !liError && showLiButton
+  const linkedinVisible = linkedinEnabled && !liError && (isFrameworks || showLiButton)
   return (
     <form onChange={trackStart} onSubmit={event => {
       if (previewOnly || !checkProfile()) { event.preventDefault(); return }
       void handleSubmit(onSubmit)(event)
     }} className="flex flex-col gap-4" noValidate>
-      {LINKEDIN_ENABLED && liError && (
+      {linkedinEnabled && liError && (
         <p className="text-xs text-[#6E6A60] text-center">
           Não foi possível entrar com o LinkedIn, preencha abaixo.
         </p>
