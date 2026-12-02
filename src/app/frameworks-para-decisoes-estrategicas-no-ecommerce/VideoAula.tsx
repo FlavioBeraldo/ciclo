@@ -1,0 +1,117 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
+import Script from 'next/script'
+import { Play } from 'lucide-react'
+import { trackFrameworks } from '@/lib/frameworks-tracking'
+import styles from './frameworks.module.css'
+
+const videoId = 'iKin5SNqMbI'
+const watchUrl = `https://www.youtube.com/watch?v=${videoId}`
+const milestones = [25, 50, 75]
+
+type Player = {
+  getPlayerState(): number
+  getDuration(): number
+  getCurrentTime(): number
+  destroy(): void
+}
+
+type YouTubeWindow = Window & {
+  YT?: { Player: new (iframe: HTMLIFrameElement, options: {
+    events: {
+      onReady: (event: { target: Player }) => void
+      onStateChange: (event: { data: number; target: Player }) => void
+    }
+  }) => Player }
+}
+
+export default function VideoAula() {
+  const [active, setActive] = useState(false)
+  const container = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!active || !container.current) return
+    const host = container.current
+    const embed = new URL(`https://www.youtube-nocookie.com/embed/${videoId}`)
+    embed.search = new URLSearchParams({
+      autoplay: '1', enablejsapi: '1', origin: window.location.origin, playsinline: '1',
+    }).toString()
+    const iframe = document.createElement('iframe')
+    iframe.src = embed.toString()
+    iframe.title = 'Aula sobre estratégias de e-commerce'
+    iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
+    iframe.allowFullscreen = true
+    host.append(iframe)
+    iframe.focus()
+
+    let player: Player | undefined
+    let progressTimer: number | undefined
+    let started = false
+    let completed = false
+    const reached = new Set<number>()
+    const details = { video_id: videoId }
+
+    function reportProgress(target: Player) {
+      const duration = target.getDuration()
+      const percentage = duration > 0 ? 100 * target.getCurrentTime() / duration : 0
+      for (const milestone of milestones) {
+        if (percentage < milestone || reached.has(milestone)) continue
+        reached.add(milestone)
+        trackFrameworks('video_progress', { ...details, video_percent: milestone })
+      }
+    }
+
+    function onStateChange(data: number, target: Player) {
+      window.clearInterval(progressTimer)
+      if (data === 1) {
+        if (!started) {
+          started = true
+          trackFrameworks('video_play', details)
+        }
+        progressTimer = window.setInterval(() => reportProgress(target), 1000)
+      }
+      if (data === 0 && !completed) {
+        completed = true
+        reportProgress(target)
+        trackFrameworks('video_complete', { ...details, video_percent: 100 })
+      }
+    }
+
+    const poll = window.setInterval(() => {
+      const YT = (window as YouTubeWindow).YT
+      if (!YT?.Player) return
+      window.clearInterval(poll)
+      player = new YT.Player(iframe, {
+        events: {
+          onReady: ({ target }) => onStateChange(target.getPlayerState(), target),
+          onStateChange: ({ data, target }) => onStateChange(data, target),
+        },
+      })
+    }, 150)
+    const pollTimeout = window.setTimeout(() => window.clearInterval(poll), 10000)
+
+    return () => {
+      window.clearInterval(poll)
+      window.clearInterval(progressTimer)
+      window.clearTimeout(pollTimeout)
+      player?.destroy()
+      iframe.remove()
+    }
+  }, [active])
+
+  return (
+    <div className={styles.videoShell}>
+      <div className={styles.video} ref={container}>
+        {active ? <Script src="https://www.youtube.com/iframe_api" strategy="afterInteractive" /> : (
+          <button type="button" className={styles.play} aria-label="Reproduzir aula gratuita" onClick={() => setActive(true)}>
+            <Image src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`} alt="" fill sizes="(max-width: 900px) 94vw, 840px" unoptimized />
+            <span><Play size={26} fill="currentColor" aria-hidden="true" /></span>
+          </button>
+        )}
+      </div>
+      <noscript><a href={watchUrl}>Assistir à aula no YouTube</a></noscript>
+    </div>
+  )
+}

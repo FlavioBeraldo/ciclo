@@ -15,6 +15,7 @@ import type { AttributionPayload } from './attribution'
 export type ConversionEvent =
   | 'generate_lead'
   | 'playbook_form_submit'
+  | 'frameworks_form_submit'
   | 'begin_checkout'
   | 'purchase'
   // Aplicação da Consultoria E-com Shift. Evento próprio, e NÃO generate_lead,

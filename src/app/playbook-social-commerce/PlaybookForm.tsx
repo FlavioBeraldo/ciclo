@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -23,6 +23,9 @@ import { getAttributionPayload, isLinkedInTraffic } from '@/lib/attribution'
 import { track } from '@/lib/track'
 import { newEventId, pushConversion, splitName } from '@/lib/conversions'
 
+import { frameworksMaterial, playbookMaterial } from '@/lib/lead-materials'
+import { trackFrameworks } from '@/lib/frameworks-tracking'
+
 const LINKEDIN_ENABLED = process.env.NEXT_PUBLIC_LINKEDIN_ENABLED === '1'
 
 const schema = z.object({
@@ -36,17 +39,17 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>
 
-const PDF_URL = '/downloads/playbook-social-commerce-ciclo.pdf'
+type Material = typeof playbookMaterial | typeof frameworksMaterial
 
 const inputClass =
   'w-full bg-white border border-[#1A1917]/15 rounded-xl px-4 py-3.5 text-[#1A1917] placeholder-[#1A1917]/35 text-sm focus:outline-none focus:border-[#1A1917] focus:ring-1 focus:ring-[#1A1917] transition-all'
 
 const errorClass = 'text-[#C0392B] text-xs mt-1'
 
-function triggerDownload() {
+function triggerDownload(material: Material) {
   const a = document.createElement('a')
-  a.href = PDF_URL
-  a.download = 'Playbook-Social-Commerce-Ciclo.pdf'
+  a.href = material.download
+  a.download = material.fileName
   document.body.appendChild(a)
   a.click()
   a.remove()
@@ -56,10 +59,10 @@ function triggerDownload() {
 // para associá-las ao recibo gerado pelo callback.
 const linkedinDraftKey = 'ciclo_playbook_respostas_pendentes'
 
-function takeLinkedInDraft(): Answers | null {
+function takeLinkedInDraft(key: string): Answers | null {
   try {
-    const draft = sessionStorage.getItem(linkedinDraftKey)
-    sessionStorage.removeItem(linkedinDraftKey)
+    const draft = sessionStorage.getItem(key)
+    sessionStorage.removeItem(key)
     if (!draft) return null
     const saved = JSON.parse(draft)
     const age = Date.now() - saved.createdAt
@@ -82,7 +85,22 @@ async function saveProfile(receipt: string, answers: Answers) {
   }
 }
 
-export default function PlaybookForm() {
+export default function PlaybookForm({ variant = 'playbook', linkedinReceipt }: {
+  variant?: Material['form']
+  linkedinReceipt?: string
+}) {
+  const isFrameworks = variant === 'frameworks'
+  const material = isFrameworks ? frameworksMaterial : playbookMaterial
+  const key = isFrameworks ? `${linkedinDraftKey}_frameworks` : linkedinDraftKey
+  const started = useRef(false)
+  const eventIdRef = useRef<string | null>(null)
+  const [submitError, setSubmitError] = useState(false)
+
+  function trackStart() {
+    if (!isFrameworks || started.current) return
+    started.current = true
+    trackFrameworks('form_start')
+  }
   const [profile, setProfile] = useState<Answers>({})
   const [showProfileErrors, setShowProfileErrors] = useState(false)
   const missing = missingProfileAnswer(profile)
@@ -112,46 +130,66 @@ export default function PlaybookForm() {
     if (!LINKEDIN_ENABLED) return
     const params = new URLSearchParams(window.location.search)
     const li = params.get('li')
-    if (li === 'done') {
+    if (li === 'done' && (!isFrameworks || linkedinReceipt === (params.get('eid') ?? 'linkedin'))) {
       setViaLinkedIn(true)
       setSent(true)
       const attribution = getAttributionPayload()
       // O lead foi criado no servidor (callback), que já enviou a CAPI com este
       // event_id (?eid=). O Pixel usa o mesmo id para a Meta deduplicar.
       // Sem ?eid= (cadastro repetido em 24h) não há nova conversão a registrar.
-      const draft = takeLinkedInDraft()
+      const draft = takeLinkedInDraft(key)
       const eid = params.get('eid')
-      if (eid) {
-        pushConversion('playbook_form_submit', {
+      const sentKey = `${key}:${eid}`
+      let alreadyTracked = false
+      if (isFrameworks && eid) {
+        try {
+          alreadyTracked = sessionStorage.getItem(sentKey) === '1'
+          if (!alreadyTracked) sessionStorage.setItem(sentKey, '1')
+        } catch { /* O histórico também é limpo abaixo. */ }
+      }
+      if (eid && !alreadyTracked) {
+        pushConversion(material.conversion, {
           eventId: eid,
           attribution,
-          form: 'playbook',
+          form: material.form,
           method: 'linkedin',
-          contentName: 'playbook-social-commerce',
+          contentName: material.slug,
+          ...(isFrameworks ? { extra: { lead_term: attribution.term, lead_content: attribution.content } } : {}),
         })
         if (draft) void saveProfile(eid, draft).catch(() => {})
       }
-      track('form_submit', { form: 'playbook', method: 'linkedin' })
-      track('material_download', { material: 'playbook-social-commerce' })
-      triggerDownload()
+      if (isFrameworks) {
+        params.delete('li')
+        params.delete('eid')
+        const query = params.toString()
+        window.history.replaceState(null, '', `${window.location.pathname}${query ? '?' + query : ''}${window.location.hash}`)
+      }
+      if (!isFrameworks || (eid && !alreadyTracked)) track('form_submit', { form: material.form, method: 'linkedin' })
+      if (isFrameworks) trackFrameworks('material_download', { method: 'linkedin' })
+      else track('material_download', { material: material.slug })
+      triggerDownload(material)
     } else if (li === 'erro') {
-      takeLinkedInDraft()
+      takeLinkedInDraft(key)
       setLiError(true)
     }
-  }, [])
+  }, [isFrameworks, key, linkedinReceipt, material])
 
   const onSubmit = async (data: FormData) => {
     const attribution = getAttributionPayload()
-    const eventId = newEventId()
-    // Conversão no dataLayer antes da chamada ao CRM: Pixel/GA4/Ads com o mesmo event_id
-    pushConversion('playbook_form_submit', {
-      eventId,
-      attribution,
-      form: 'playbook',
-      method: 'manual',
-      contentName: 'playbook-social-commerce',
-      userData: { email: data.email, phone_number: data.phone, ...splitName(data.name) },
-    })
+    const eventId = isFrameworks ? (eventIdRef.current ??= newEventId()) : newEventId()
+    setSubmitError(false)
+    function convert() {
+      pushConversion(material.conversion, {
+        eventId,
+        attribution,
+        form: material.form,
+        method: 'manual',
+        contentName: material.slug,
+        ...(isFrameworks ? { extra: { lead_term: attribution.term, lead_content: attribution.content } } : {}),
+        userData: { email: data.email, phone_number: data.phone, ...splitName(data.name) },
+      })
+    }
+    if (!isFrameworks) convert()
     try {
       const receipt = await fetch('/api/pipedrive', {
         method: 'POST',
@@ -163,8 +201,9 @@ export default function PlaybookForm() {
           phone: data.phone,
           // Dados do LinkedIn NÃO vão no body: a route lê e verifica o cookie
           // assinado ciclo_li server-side (enviado automaticamente, same-origin)
-          message: 'Baixou o Playbook de Social Commerce pela landing page.',
-          source: 'LP Playbook Social Commerce',
+          message: material.message,
+          source: `LP ${material.label}`,
+          ...(isFrameworks ? { material: material.slug } : {}),
           pipeline: 'Playbook',
           respostas: profile,
           attribution,
@@ -181,19 +220,33 @@ export default function PlaybookForm() {
         setError('email', { type: 'server', message: rejection.error }, { shouldFocus: true })
         return
       }
+      if (isFrameworks) {
+        const acknowledgment = receipt.ok ? await receipt.json() : null
+        if (acknowledgment?.success !== true || acknowledgment.event_id !== eventId) {
+          setSubmitError(true)
+          return
+        }
+        convert()
+        void saveProfile(eventId, profile).catch(() => {})
+      }
       // O download segue imediatamente. Somente um recibo de sucesso permite enriquecer o negócio.
-      if (receipt.ok) void receipt.json().then(async acknowledgment => {
+      if (!isFrameworks && receipt.ok) void receipt.json().then(async acknowledgment => {
         if (acknowledgment.success !== true || acknowledgment.event_id !== eventId) return
         await saveProfile(eventId, profile)
       }).catch(() => {})
     } catch {
+      if (isFrameworks) {
+        setSubmitError(true)
+        return
+      }
       // Falha no CRM não pode bloquear a entrega do material
     }
-    track('form_submit', { form: 'playbook', method: 'manual' })
-    track('material_download', { material: 'playbook-social-commerce' })
+    track('form_submit', { form: material.form, method: 'manual' })
+    if (isFrameworks) trackFrameworks('material_download', { method: 'manual' })
+    else track('material_download', { material: material.slug })
     setSent(true)
     // Dispara o download imediatamente — recompensa instantânea
-    triggerDownload()
+    triggerDownload(material)
   }
 
   if (sent) {
@@ -204,27 +257,28 @@ export default function PlaybookForm() {
             <BadgeCheck className="w-4 h-4" /> Verificado via LinkedIn
           </p>
         )}
-        <p className="font-serif-lp text-3xl text-[#1A1917] mb-3">Seu playbook está a caminho.</p>
+        <p className="font-serif-lp text-3xl text-[#1A1917] mb-3">{isFrameworks ? 'Seu material está pronto.' : 'Seu playbook está a caminho.'}</p>
         <p className="text-sm text-[#6E6A60] mb-6 leading-relaxed">
           O download começou automaticamente. Se não iniciou, use o botão abaixo.
         </p>
         <a
-          href={PDF_URL}
-          download="Playbook-Social-Commerce-Ciclo.pdf"
+          href={material.download}
+          download={material.fileName}
+          onClick={() => { if (isFrameworks) trackFrameworks('material_download', { method: 'botao' }) }}
           className="inline-block w-full bg-[#1A1917] text-[#EDE7DB] rounded-xl px-6 py-4 text-sm font-semibold tracking-wide hover:bg-[#2B6B9B] transition-colors"
         >
-          Baixar o playbook (PDF) ↓
+          {isFrameworks ? 'Baixar o material (PDF)' : 'Baixar o playbook (PDF) ↓'}
         </a>
-        <p className="text-xs text-[#6E6A60] mt-5">
+        {!isFrameworks && <p className="text-xs text-[#6E6A60] mt-5">
           Bom proveito — são 38 páginas direto ao ponto.
-        </p>
+        </p>}
       </div>
     )
   }
 
   const linkedinVisible = LINKEDIN_ENABLED && !liError && showLiButton
   return (
-    <form onSubmit={event => {
+    <form onChange={trackStart} onSubmit={event => {
       if (!checkProfile()) { event.preventDefault(); return }
       void handleSubmit(onSubmit)(event)
     }} className="flex flex-col gap-4" noValidate>
@@ -236,11 +290,12 @@ export default function PlaybookForm() {
       {linkedinVisible && (
         <>
           <div>
-            <a href="/api/auth/linkedin"
+            <a href={isFrameworks ? '/api/auth/linkedin?material=frameworks' : '/api/auth/linkedin'}
               onClick={() => {
+                trackStart()
                 try {
-                  if (missing) sessionStorage.removeItem(linkedinDraftKey)
-                  else sessionStorage.setItem(linkedinDraftKey, JSON.stringify({ createdAt: Date.now(), answers: profile }))
+                  if (missing) sessionStorage.removeItem(key)
+                  else sessionStorage.setItem(key, JSON.stringify({ createdAt: Date.now(), answers: profile }))
                 } catch { /* O acesso pelo LinkedIn funciona sem armazenamento da aba. */ }
               }}
               className="flex items-center justify-center gap-2 w-full bg-white border border-[#1A1917]/15 rounded-xl px-5 py-3.5 text-sm font-semibold text-[#1A1917] hover:border-[#2B6B9B] hover:text-[#2B6B9B] transition-colors"
@@ -304,17 +359,18 @@ export default function PlaybookForm() {
       </label>
       {errors.lgpd && <p className={errorClass}>{errors.lgpd.message as string}</p>}
 
+      {submitError && <p role="alert" className={errorClass}>Não foi possível concluir o cadastro. Tente novamente.</p>}
       <button
         type="submit"
         disabled={isSubmitting}
         className="w-full bg-[#1A1917] text-[#EDE7DB] rounded-xl px-6 py-4 text-sm font-semibold tracking-wide hover:bg-[#2B6B9B] transition-colors disabled:opacity-60 disabled:cursor-wait"
       >
-        {isSubmitting ? 'Enviando…' : 'Baixar o playbook gratuito →'}
+        {isSubmitting ? 'Enviando…' : (isFrameworks ? 'Baixar o material gratuito' : 'Baixar o playbook gratuito →')}
       </button>
 
-      <p className="text-[11px] text-[#6E6A60] text-center">
+      {!isFrameworks && <p className="text-[11px] text-[#6E6A60] text-center">
         Leva 30 segundos. Sem spam — só o playbook e conteúdo que vale seu tempo.
-      </p>
+      </p>}
     </form>
   )
 }

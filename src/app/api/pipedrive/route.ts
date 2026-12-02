@@ -7,16 +7,10 @@ import { clientInfoFromRequest, isInternalEmail, sendMetaEvent } from '@/lib/met
 import { applyJourneyToDeal, getLeadJourney } from '@/lib/lead-journey'
 import { manualPlaybookEmail } from '@/lib/playbook-email'
 import { missingProfileAnswer } from '@/lib/playbook-profile'
+import { frameworksMaterial, playbookMaterial } from '@/lib/lead-materials'
+import { allowFrameworksDownload, frameworksPdfUrl } from '@/lib/frameworks-download'
 
 export const runtime = 'nodejs'
-
-// Conteúdo do evento Lead por origem do formulário (aparece na Meta como content_name)
-function leadContent(pipeline: string | undefined, source: string | undefined) {
-  if (pipeline?.toLowerCase() === 'playbook') {
-    return { content_name: 'playbook-social-commerce', content_category: 'material', lead_type: 'playbook' }
-  }
-  return { content_name: 'fale-com-especialista', content_category: 'contato', lead_type: 'contato', form_source: source }
-}
 
 export async function POST(req: NextRequest) {
   if (!process.env.PIPEDRIVE_API_TOKEN) {
@@ -27,13 +21,20 @@ export async function POST(req: NextRequest) {
   try {
     const {
       name, email: submittedEmail, phone, whatsapp, company, message, storeUrl, annualRevenue, segment, pipeline, attribution,
-      event_id: eventIdFromClient, page_url, respostas,
+      event_id: eventIdFromClient, page_url, respostas, material: materialSlug,
     } = await req.json()
 
     const pipelineHint = typeof pipeline === 'string' && pipeline.trim() ? pipeline.trim() : undefined
+    const material = pipelineHint?.toLowerCase() === 'playbook'
+      ? (materialSlug === frameworksMaterial.slug ? frameworksMaterial : playbookMaterial)
+      : undefined
+    const isFrameworks = material === frameworksMaterial
+    if (isFrameworks && !frameworksPdfUrl()) {
+      return NextResponse.json({ error: 'Material indisponível' }, { status: 503 })
+    }
     let email = submittedEmail
     // O callback OAuth cria o lead diretamente. Este endpoint recebe o formulário manual.
-    if (pipelineHint?.toLowerCase() === 'playbook') {
+    if (material) {
       const parsed = manualPlaybookEmail.safeParse(submittedEmail)
       if (!parsed.success) {
         return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 422 })
@@ -51,7 +52,7 @@ export async function POST(req: NextRequest) {
       annualRevenue ? `Faturamento anual: ${annualRevenue}` : null,
       segment ? `Segmento: ${segment}` : null,
       storeUrl ? `URL da loja: ${storeUrl}` : null,
-      message || null,
+      isFrameworks ? frameworksMaterial.message : message || null,
     ].filter(Boolean).join('\n\n')
 
     if (!name || !email) {
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
       pipelineHint,
       attribution,
       linkedin: liProfile,
-      extraMerge: { event_id: eventId, ...(internal ? { internal: true } : {}) },
+      extraMerge: { event_id: eventId, ...(isFrameworks ? { material: material.slug } : {}), ...(internal ? { internal: true } : {}) },
     })
 
     if (!result.success) {
@@ -84,6 +85,7 @@ export async function POST(req: NextRequest) {
 
     // Identidade: cookie ciclo_uid + vínculo pessoa<->navegação (pós-aceite LGPD)
     const res = NextResponse.json({ success: true, event_id: eventId })
+    if (isFrameworks) allowFrameworksDownload(res)
     const client = clientInfoFromRequest(req)
     const uid =
       (await bindVisitorToLead(req, res, {
@@ -93,8 +95,8 @@ export async function POST(req: NextRequest) {
       })) ?? req.cookies.get(UID_COOKIE)?.value
 
     // Jornada de conteúdo (posts/páginas vistos antes de converter) -> Pipedrive + Meta
-    const conversionLabel = pipelineHint?.toLowerCase() === 'playbook' ? 'Playbook Social Commerce' : 'Formulário de contato'
-    const journey = await getLeadJourney(uid, attr.landing_page, pipelineHint?.toLowerCase() === 'playbook' ? 'playbook' : 'home')
+    const conversionLabel = material?.label ?? 'Formulário de contato'
+    const journey = await getLeadJourney(uid, attr.landing_page, material?.form ?? 'home')
     if (result.dealId) {
       const dealId = result.dealId
       after(() => applyJourneyToDeal(dealId, journey, conversionLabel))
@@ -107,7 +109,7 @@ export async function POST(req: NextRequest) {
       const eventSourceUrl =
         typeof page_url === 'string' && page_url.startsWith('http')
           ? page_url
-          : `${origin}${pipelineHint?.toLowerCase() === 'playbook' ? '/playbook-social-commerce' : '/#contato'}`
+          : `${origin}${material?.path ?? '/#contato'}`
       await sendMetaEvent({
         eventName: 'Lead',
         eventId,
@@ -124,7 +126,9 @@ export async function POST(req: NextRequest) {
           ...client,
         },
         customData: {
-          ...leadContent(pipelineHint, undefined),
+          ...(material
+            ? { content_name: material.slug, content_category: 'material', lead_type: material.form }
+            : { content_name: 'fale-com-especialista', content_category: 'contato', lead_type: 'contato' }),
           lead_source: attr.source,
           lead_medium: attr.medium,
           lead_campaign: attr.campaign,

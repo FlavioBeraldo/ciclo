@@ -6,6 +6,7 @@
 // jornada completa. Também alimenta o custom_data da CAPI (content_source).
 import { sbSelect } from './supabase-server'
 import { pipedriveUrl } from './pipedrive-server'
+import { frameworksMaterial } from './lead-materials'
 
 export interface JourneyStep {
   occurred_at: string
@@ -13,7 +14,7 @@ export interface JourneyStep {
   title: string | null
 }
 
-export type ContentKind = 'blog' | 'servico' | 'solucao' | 'playbook' | 'ecomshift' | 'tiktok-shop' | 'consultoria' | 'home' | 'outro'
+export type ContentKind = 'blog' | 'servico' | 'solucao' | 'playbook' | 'frameworks' | 'ecomshift' | 'tiktok-shop' | 'consultoria' | 'home' | 'outro'
 
 export interface LeadJourney {
   steps: JourneyStep[]
@@ -32,6 +33,7 @@ export function classifyPath(path: string): ContentKind {
   if (p.startsWith('/servicos/')) return 'servico'
   if (p.startsWith('/solucoes/')) return 'solucao'
   if (p.startsWith('/playbook')) return 'playbook'
+  if (p === frameworksMaterial.path) return 'frameworks'
   if (p.startsWith('/ecomshift')) return 'ecomshift'
   if (p.startsWith('/tiktok-shop')) return 'tiktok-shop'
   if (p.startsWith('/consultoria')) return 'consultoria'
@@ -43,6 +45,7 @@ const KIND_LABEL: Record<ContentKind, string> = {
   servico: 'Serviço',
   solucao: 'Solução',
   playbook: 'Playbook',
+  frameworks: 'Aula',
   ecomshift: 'Ecomshift',
   'tiktok-shop': 'TikTok Shop',
   consultoria: 'Consultoria',
