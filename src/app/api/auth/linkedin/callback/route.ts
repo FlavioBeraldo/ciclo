@@ -13,16 +13,18 @@ import { bindVisitorToLead, UID_COOKIE } from '@/lib/identity-server'
 import { clientInfoFromRequest, isInternalEmail, sendMetaEvent } from '@/lib/meta-capi'
 import { applyJourneyToDeal, getLeadJourney } from '@/lib/lead-journey'
 
+import { frameworksMaterial, playbookMaterial } from '@/lib/lead-materials'
+import { allowFrameworksDownload, hasFrameworksPdf } from '@/lib/frameworks-download'
+
 export const runtime = 'nodejs'
 
-const RETURN_PATH = '/playbook-social-commerce'
 const LI_DONE_COOKIE = 'ciclo_li_done'
 const LI_DONE_MAX_AGE = 24 * 60 * 60 // 24h — janela de idempotência por sub
 
-function backTo(req: NextRequest, result: 'done' | 'erro', eventId?: string): NextResponse {
+function backTo(req: NextRequest, path: string, result: 'done' | 'erro', eventId?: string): NextResponse {
   const qs = new URLSearchParams({ li: result })
   if (eventId) qs.set('eid', eventId) // mesmo event_id p/ o Pixel deduplicar com a CAPI
-  const res = NextResponse.redirect(new URL(`${RETURN_PATH}?${qs}`, req.nextUrl.origin))
+  const res = NextResponse.redirect(new URL(`${path}?${qs}`, req.nextUrl.origin))
   // state é de uso único
   res.cookies.set(LI_STATE_COOKIE, '', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 0 })
   return res
@@ -31,22 +33,27 @@ function backTo(req: NextRequest, result: 'done' | 'erro', eventId?: string): Ne
 // Callback do OAuth: valida o state, troca o code por access token, busca o
 // userinfo, grava o perfil em cookie httpOnly assinado e DESCARTA o token.
 export async function GET(req: NextRequest) {
+  const storedState = req.cookies.get(LI_STATE_COOKIE)?.value
+  const isFrameworks = storedState?.startsWith('frameworks.') === true
+  const material = isFrameworks ? frameworksMaterial : playbookMaterial
+  const doneCookie = isFrameworks ? 'ciclo_li_done_frameworks' : LI_DONE_COOKIE
   try {
     const params = req.nextUrl.searchParams
     const code = params.get('code')
     const state = params.get('state')
-    const storedState = req.cookies.get(LI_STATE_COOKIE)?.value
 
     if (params.get('error') || !code || !state || !storedState || state !== storedState) {
       console.error('[LinkedIn] Callback inválido:', params.get('error') ?? 'state/code ausente ou divergente')
-      return backTo(req, 'erro')
+      return backTo(req, material.path, 'erro')
     }
+
+    if (isFrameworks && !(await hasFrameworksPdf())) return backTo(req, material.path, 'erro')
 
     const clientId = process.env.LINKEDIN_CLIENT_ID
     const clientSecret = process.env.LINKEDIN_CLIENT_SECRET
     if (!clientId || !clientSecret) {
       console.error('[LinkedIn] LINKEDIN_CLIENT_ID/SECRET não configurados')
-      return backTo(req, 'erro')
+      return backTo(req, material.path, 'erro')
     }
 
     const tokenRes = await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
@@ -63,7 +70,7 @@ export async function GET(req: NextRequest) {
     const tokenData = await tokenRes.json()
     if (!tokenRes.ok || !tokenData.access_token) {
       console.error('[LinkedIn] Falha na troca do code:', tokenData?.error_description ?? tokenRes.status)
-      return backTo(req, 'erro')
+      return backTo(req, material.path, 'erro')
     }
 
     const userRes = await fetch('https://api.linkedin.com/v2/userinfo', {
@@ -72,7 +79,7 @@ export async function GET(req: NextRequest) {
     const user = await userRes.json()
     if (!userRes.ok || !user?.sub) {
       console.error('[LinkedIn] Falha no userinfo:', userRes.status)
-      return backTo(req, 'erro')
+      return backTo(req, material.path, 'erro')
     }
 
     const name =
@@ -85,7 +92,7 @@ export async function GET(req: NextRequest) {
     let personId: number | undefined
     let dealId: number | undefined
     const eventId = randomUUID()
-    const alreadyDone = req.cookies.get(LI_DONE_COOKIE)?.value === profile.sub
+    const alreadyDone = req.cookies.get(doneCookie)?.value === profile.sub
     if (!alreadyDone) {
       if (!process.env.PIPEDRIVE_API_TOKEN) {
         console.error('[LinkedIn] PIPEDRIVE_API_TOKEN ausente — lead não criado, download segue')
@@ -97,11 +104,11 @@ export async function GET(req: NextRequest) {
             name: profile.name,
             email: profile.email,
             // Sem telefone e sem Organization neste fluxo
-            objetivo: 'Baixou o Playbook de Social Commerce pela landing page.',
+            objetivo: material.message,
             pipelineHint: 'Playbook',
             attribution: attributionFromRequestCookies(req.cookies),
             linkedin: profile,
-            extraMerge: { event_id: eventId, ...(isInternalEmail(profile.email) ? { internal: true } : {}) },
+            extraMerge: { event_id: eventId, ...(isFrameworks ? { material: material.slug } : {}), ...(isInternalEmail(profile.email) ? { internal: true } : {}) },
           })
           created = result.success
           personId = result.personId
@@ -113,7 +120,9 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const res = backTo(req, 'done', created ? eventId : undefined)
+    if (isFrameworks && !created && !alreadyDone) return backTo(req, material.path, 'erro')
+    const res = backTo(req, material.path, 'done', created ? eventId : undefined)
+    if (isFrameworks) allowFrameworksDownload(res, created ? eventId : null)
     if (created) {
       // Identidade: cookie ciclo_uid + vínculo pessoa<->navegação
       const client = clientInfoFromRequest(req)
@@ -122,10 +131,10 @@ export async function GET(req: NextRequest) {
         req.cookies.get(UID_COOKIE)?.value
       const attr = attributionFromRequestCookies(req.cookies)
       // Jornada de conteúdo -> campos + Note no deal (em background) e custom_data da CAPI
-      const journey = await getLeadJourney(uid, attr.landing_page, 'playbook')
+      const journey = await getLeadJourney(uid, attr.landing_page, material.form)
       if (dealId) {
         const id = dealId
-        after(() => applyJourneyToDeal(id, journey, 'Playbook Social Commerce (LinkedIn)'))
+        after(() => applyJourneyToDeal(id, journey, `${material.label} (LinkedIn)`))
       }
       // API de Conversões (Meta) com o mesmo event_id que o Pixel usará na volta
       if (!isInternalEmail(profile.email)) {
@@ -134,7 +143,7 @@ export async function GET(req: NextRequest) {
           eventName: 'Lead',
           eventId,
           actionSource: 'website',
-          eventSourceUrl: `${req.nextUrl.origin}${RETURN_PATH}`,
+          eventSourceUrl: `${req.nextUrl.origin}${material.path}`,
           userData: {
             email: profile.email,
             firstName,
@@ -145,9 +154,9 @@ export async function GET(req: NextRequest) {
             ...client,
           },
           customData: {
-            content_name: 'playbook-social-commerce',
+            content_name: material.slug,
             content_category: 'material',
-            lead_type: 'playbook',
+            lead_type: material.form,
             method: 'linkedin',
             lead_source: attr.source,
             lead_medium: attr.medium,
@@ -165,13 +174,13 @@ export async function GET(req: NextRequest) {
       httpOnly: true, sameSite: 'lax', secure: true, path: '/', maxAge: LI_COOKIE_MAX_AGE,
     })
     if (created) {
-      res.cookies.set(LI_DONE_COOKIE, profile.sub, {
+      res.cookies.set(doneCookie, profile.sub, {
         httpOnly: true, sameSite: 'lax', secure: true, path: '/', maxAge: LI_DONE_MAX_AGE,
       })
     }
     return res
   } catch (err) {
     console.error('[LinkedIn] Erro no callback:', err)
-    return backTo(req, 'erro')
+    return backTo(req, material.path, 'erro')
   }
 }

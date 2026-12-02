@@ -84,3 +84,30 @@ e colunas `fbp/fbc/client_ip/user_agent` em `site_visitors`. Rodar no SQL Editor
 3. GA4 DebugView: `generate_lead` com `event_id`, `lead_source`.
 4. Mova um deal de teste para "Agendamento call" e confira `Schedule` no Events Manager
    (ou `?debug=1` no webhook).
+
+## Aula Frameworks para decisões estratégicas no e-commerce
+
+Rota: `/frameworks-para-decisoes-estrategicas-no-ecommerce`. O formulário usa
+as regras do Playbook e registra o negócio no mesmo funil, com a origem da aula
+no objetivo e em `material` no campo de atribuição. O download usa um recibo
+assinado de cadastro. Inclua os WebP em `public/frameworks/`, liste os nomes
+em ordem no `slides.json` da rota. Envie o original
+`Ciclo-2027-Caderno-de-Decisoes.pdf` ao bucket privado `materiais-ciclo` no
+Supabase usado pelo site. O servidor consulta o arquivo com a conexão privada já
+existente. `FRAMEWORKS_PDF_URL` é uma alternativa opcional e deve responder a
+`HEAD` e `GET` sobre HTTPS.
+
+| Sinal | Configuração nas plataformas |
+|---|---|
+| `page_view` | Coleta existente do site. Filtrar pelo caminho da aula no GA4. |
+| `frameworks_form_submit` | Criar o acionador dedicado no GTM. Enviar ao GA4 e marcar como evento principal. |
+| `frameworks_form_submit` → Meta | Usar `Lead` com o `event_id` e `content_name` do dataLayer. O servidor envia `Lead` via CAPI com os mesmos valores. Mapear esse material na conversão personalizada, quando usada. |
+| `frameworks_form_submit` → Google Ads | Criar uma ação de conversão e vincular sua tag ao acionador, ou importar o evento principal do GA4. Usar uma única ação primária por cadastro para evitar contagem dupla. |
+| `frameworks_form_submit` → LinkedIn Ads | Configurar a conversão da aula no Campaign Manager e dispará-la via Insight Tag no sucesso. Associá-la às campanhas que promovem a aula. |
+| `frameworks_video_play`, `frameworks_video_progress`, `frameworks_video_complete`, `frameworks_material_slide`, `frameworks_form_start`, `frameworks_material_download` | Mapear como eventos de interação no GA4. O evento de download registra o início do download. Os marcos do vídeo são 25%, 50%, 75% e conclusão. |
+
+As tags novas devem usar as mesmas condições de consentimento das equivalentes
+do site. Valide em homologação com uma conversão manual e uma via LinkedIn,
+com UTMs de teste (incluindo `utm_term`). Confira o negócio no Pipedrive, o
+evento no GA4 DebugView, a deduplicação Pixel/CAPI e as tags de Google Ads e
+LinkedIn no modo de depuração do GTM.
