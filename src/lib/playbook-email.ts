@@ -22,7 +22,7 @@ const personalDomains = new Set([
   'yandex.com', 'yandex.ru', 'mail.ru', 'qq.com', '163.com', '126.com',
 ])
 
-export const corporateEmailMessage = 'Use o e-mail da sua empresa para baixar o Playbook.'
+export const corporateEmailMessage = 'Use o e-mail da sua empresa para baixar o material.'
 
 export function isPersonalPlaybookEmail(email: string) {
   const parts = email.trim().toLowerCase().split('@')

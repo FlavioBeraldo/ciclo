@@ -15,16 +15,33 @@ type Player = {
   getPlayerState(): number
   getDuration(): number
   getCurrentTime(): number
+  getIframe(): HTMLIFrameElement
   destroy(): void
 }
 
 type YouTubeWindow = Window & {
-  YT?: { Player: new (iframe: HTMLIFrameElement, options: {
+  YT?: { Player: new (element: HTMLElement, options: {
+    host: string
+    videoId: string
+    playerVars: Record<string, string | number>
     events: {
       onReady: (event: { target: Player }) => void
       onStateChange: (event: { data: number; target: Player }) => void
     }
   }) => Player }
+}
+
+function embedUrl() {
+  const embed = new URL(`https://www.youtube-nocookie.com/embed/${videoId}`)
+  embed.search = new URLSearchParams({ autoplay: '1', playsinline: '1' }).toString()
+  return embed.toString()
+}
+
+function prepareIframe(iframe: HTMLIFrameElement) {
+  iframe.title = 'Aula sobre estratégias de e-commerce'
+  iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
+  iframe.allowFullscreen = true
+  iframe.focus()
 }
 
 export default function VideoAula() {
@@ -34,17 +51,12 @@ export default function VideoAula() {
   useEffect(() => {
     if (!active || !container.current) return
     const host = container.current
-    const embed = new URL(`https://www.youtube-nocookie.com/embed/${videoId}`)
-    embed.search = new URLSearchParams({
-      autoplay: '1', enablejsapi: '1', origin: window.location.origin, playsinline: '1',
-    }).toString()
-    const iframe = document.createElement('iframe')
-    iframe.src = embed.toString()
-    iframe.title = 'Aula sobre estratégias de e-commerce'
-    iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
-    iframe.allowFullscreen = true
-    host.append(iframe)
-    iframe.focus()
+    // O player é criado pela API do YouTube desde o início. Ligar a API a um
+    // iframe já carregado deixava o player sem getDuration quando outro script
+    // (ex.: medição de vídeo do GA4) se conectava antes, e o progresso não saía.
+    const mount = document.createElement('div')
+    host.append(mount)
+    let fallback: HTMLIFrameElement | undefined
 
     let player: Player | undefined
     let progressTimer: number | undefined
@@ -54,6 +66,7 @@ export default function VideoAula() {
     const details = { video_id: videoId }
 
     function reportProgress(target: Player) {
+      if (typeof target.getDuration !== 'function' || typeof target.getCurrentTime !== 'function') return
       const duration = target.getDuration()
       const percentage = duration > 0 ? 100 * target.getCurrentTime() / duration : 0
       for (const milestone of milestones) {
@@ -83,21 +96,38 @@ export default function VideoAula() {
       const YT = (window as YouTubeWindow).YT
       if (!YT?.Player) return
       window.clearInterval(poll)
-      player = new YT.Player(iframe, {
+      window.clearTimeout(pollTimeout)
+      player = new YT.Player(mount, {
+        host: 'https://www.youtube-nocookie.com',
+        videoId,
+        playerVars: { autoplay: 1, playsinline: 1, origin: window.location.origin },
         events: {
-          onReady: ({ target }) => onStateChange(target.getPlayerState(), target),
+          onReady: ({ target }) => {
+            prepareIframe(target.getIframe())
+            onStateChange(target.getPlayerState(), target)
+          },
           onStateChange: ({ data, target }) => onStateChange(data, target),
         },
       })
     }, 150)
-    const pollTimeout = window.setTimeout(() => window.clearInterval(poll), 10000)
+    // Sem a API do YouTube a aula continua disponível, apenas sem medição de progresso.
+    const pollTimeout = window.setTimeout(() => {
+      window.clearInterval(poll)
+      if (player) return
+      fallback = document.createElement('iframe')
+      fallback.src = embedUrl()
+      mount.replaceWith(fallback)
+      prepareIframe(fallback)
+    }, 10000)
 
     return () => {
       window.clearInterval(poll)
       window.clearInterval(progressTimer)
       window.clearTimeout(pollTimeout)
       player?.destroy()
-      iframe.remove()
+      fallback?.remove()
+      host.querySelector('iframe')?.remove()
+      mount.remove()
     }
   }, [active])
 

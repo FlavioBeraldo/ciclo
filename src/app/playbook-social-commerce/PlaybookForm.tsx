@@ -21,7 +21,7 @@ import { publishClassifiedLead } from './publishClassifiedLead'
 import PhoneField from '@/components/ui/PhoneField'
 import { getAttributionPayload, isLinkedInTraffic } from '@/lib/attribution'
 import { track } from '@/lib/track'
-import { newEventId, pushConversion, splitName } from '@/lib/conversions'
+import { newEventId, pushConversion, splitName, whenTagsReady } from '@/lib/conversions'
 
 import { frameworksMaterial, playbookMaterial } from '@/lib/lead-materials'
 import { trackFrameworks } from '@/lib/frameworks-tracking'
@@ -150,14 +150,15 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, pr
         } catch { /* O histórico também é limpo abaixo. */ }
       }
       if (eid && !alreadyTracked) {
-        pushConversion(material.conversion, {
+        // A volta do OAuth publica a conversão na hidratação: espera o GTM carregar.
+        whenTagsReady(() => pushConversion(material.conversion, {
           eventId: eid,
           attribution,
           form: material.form,
           method: 'linkedin',
           contentName: isFrameworks ? frameworksMaterial.conversionLabel : material.slug,
           ...(isFrameworks ? { extra: { lead_term: attribution.term, lead_content: attribution.content } } : {}),
-        })
+        }))
         if (draft) void saveProfile(eid, draft).catch(() => {})
       }
       if (isFrameworks) {
