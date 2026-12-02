@@ -8,7 +8,7 @@ import { applyJourneyToDeal, getLeadJourney } from '@/lib/lead-journey'
 import { manualPlaybookEmail } from '@/lib/playbook-email'
 import { missingProfileAnswer } from '@/lib/playbook-profile'
 import { frameworksMaterial, playbookMaterial } from '@/lib/lead-materials'
-import { allowFrameworksDownload, frameworksPdfUrl } from '@/lib/frameworks-download'
+import { allowFrameworksDownload, hasFrameworksPdf } from '@/lib/frameworks-download'
 
 export const runtime = 'nodejs'
 
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
       ? (materialSlug === frameworksMaterial.slug ? frameworksMaterial : playbookMaterial)
       : undefined
     const isFrameworks = material === frameworksMaterial
-    if (isFrameworks && !frameworksPdfUrl()) {
+    if (isFrameworks && !(await hasFrameworksPdf())) {
       return NextResponse.json({ error: 'Material indisponível' }, { status: 503 })
     }
     let email = submittedEmail

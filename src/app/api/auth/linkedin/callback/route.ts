@@ -14,7 +14,7 @@ import { clientInfoFromRequest, isInternalEmail, sendMetaEvent } from '@/lib/met
 import { applyJourneyToDeal, getLeadJourney } from '@/lib/lead-journey'
 
 import { frameworksMaterial, playbookMaterial } from '@/lib/lead-materials'
-import { allowFrameworksDownload, frameworksPdfUrl } from '@/lib/frameworks-download'
+import { allowFrameworksDownload, hasFrameworksPdf } from '@/lib/frameworks-download'
 
 export const runtime = 'nodejs'
 
@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
       return backTo(req, material.path, 'erro')
     }
 
-    if (isFrameworks && !frameworksPdfUrl()) return backTo(req, material.path, 'erro')
+    if (isFrameworks && !(await hasFrameworksPdf())) return backTo(req, material.path, 'erro')
 
     const clientId = process.env.LINKEDIN_CLIENT_ID
     const clientSecret = process.env.LINKEDIN_CLIENT_SECRET

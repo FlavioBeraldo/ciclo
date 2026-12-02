@@ -3,7 +3,7 @@ import Image from 'next/image'
 import { cookies } from 'next/headers'
 import { ArrowRight } from 'lucide-react'
 import PlaybookForm from '@/app/playbook-social-commerce/PlaybookForm'
-import { frameworksPdfUrl, linkedinReceiptCookie, verifyFrameworksDownload } from '@/lib/frameworks-download'
+import { hasFrameworksPdf, linkedinReceiptCookie, verifyFrameworksDownload } from '@/lib/frameworks-download'
 import { frameworksMaterial } from '@/lib/lead-materials'
 import VideoAula from './VideoAula'
 import Slides from './Slides'
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 
 export default async function Page() {
   const slides = slideFiles.map((file: string) => `/frameworks/${file}`)
-  const ready = slides.length > 0 && Boolean(frameworksPdfUrl())
+  const ready = slides.length > 0 && (await hasFrameworksPdf())
   const receipt = verifyFrameworksDownload((await cookies()).get(linkedinReceiptCookie)?.value)
 
   return (
