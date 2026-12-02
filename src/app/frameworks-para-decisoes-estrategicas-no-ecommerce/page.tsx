@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Image from 'next/image'
 import { cookies } from 'next/headers'
 import { ArrowRight } from 'lucide-react'
 import PlaybookForm from '@/app/playbook-social-commerce/PlaybookForm'
@@ -25,7 +26,10 @@ export default async function Page() {
   return (
     <main className={styles.page}>
       <div className={styles.content}>
-        <h1>{headline}</h1>
+        <header className={styles.hero}>
+          <Image className={styles.logo} src="/logo-ciclo-white.png" alt="Ciclo E-commerce" width={1010} height={250} />
+          <h1>{headline}</h1>
+        </header>
         <VideoAula />
         <section className={styles.material} aria-label="Material da aula">
           <div className={styles.deck}>
@@ -37,9 +41,7 @@ export default async function Page() {
           <ArrowRight className={styles.arrow} aria-hidden="true" />
           <div className={styles.form} id="baixar-material">
             <h2>Gostou do material? Quer baixar?</h2>
-            {ready ? <PlaybookForm variant="frameworks" linkedinReceipt={receipt ?? undefined} /> : (
-              <p className={styles.pending}>O formulário será liberado junto com o PDF.</p>
-            )}
+            <PlaybookForm variant="frameworks" linkedinReceipt={receipt ?? undefined} previewOnly={!ready} />
           </div>
         </section>
       </div>

@@ -85,9 +85,10 @@ async function saveProfile(receipt: string, answers: Answers) {
   }
 }
 
-export default function PlaybookForm({ variant = 'playbook', linkedinReceipt }: {
+export default function PlaybookForm({ variant = 'playbook', linkedinReceipt, previewOnly = false }: {
   variant?: Material['form']
   linkedinReceipt?: string
+  previewOnly?: boolean
 }) {
   const isFrameworks = variant === 'frameworks'
   const material = isFrameworks ? frameworksMaterial : playbookMaterial
@@ -97,7 +98,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt }: 
   const [submitError, setSubmitError] = useState(false)
 
   function trackStart() {
-    if (!isFrameworks || started.current) return
+    if (previewOnly || !isFrameworks || started.current) return
     started.current = true
     trackFrameworks('form_start')
   }
@@ -127,7 +128,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt }: 
   // Volta do OAuth: o cadastro já foi feito no servidor (callback) ->
   // mostra o sucesso direto e dispara o download, sem formulário
   useEffect(() => {
-    if (!LINKEDIN_ENABLED) return
+    if (!LINKEDIN_ENABLED || previewOnly) return
     const params = new URLSearchParams(window.location.search)
     const li = params.get('li')
     if (li === 'done' && (!isFrameworks || linkedinReceipt === (params.get('eid') ?? 'linkedin'))) {
@@ -172,7 +173,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt }: 
       takeLinkedInDraft(key)
       setLiError(true)
     }
-  }, [isFrameworks, key, linkedinReceipt, material])
+  }, [isFrameworks, key, linkedinReceipt, material, previewOnly])
 
   const onSubmit = async (data: FormData) => {
     const attribution = getAttributionPayload()
@@ -276,10 +277,10 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt }: 
     )
   }
 
-  const linkedinVisible = LINKEDIN_ENABLED && !liError && showLiButton
+  const linkedinVisible = !previewOnly && LINKEDIN_ENABLED && !liError && showLiButton
   return (
     <form onChange={trackStart} onSubmit={event => {
-      if (!checkProfile()) { event.preventDefault(); return }
+      if (previewOnly || !checkProfile()) { event.preventDefault(); return }
       void handleSubmit(onSubmit)(event)
     }} className="flex flex-col gap-4" noValidate>
       {LINKEDIN_ENABLED && liError && (
@@ -329,7 +330,7 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt }: 
           {emailError && (
             <p id="playbook-email-error" className={errorClass}>
               {emailError}
-              {emailError === corporateEmailMessage && showLiButton && !liError && ' Para usar seu e-mail pessoal, continue com o LinkedIn.'}
+              {emailError === corporateEmailMessage && linkedinVisible && ' Para usar seu e-mail pessoal, continue com o LinkedIn.'}
             </p>
           )}
         </div>
@@ -362,12 +363,18 @@ export default function PlaybookForm({ variant = 'playbook', linkedinReceipt }: 
       {submitError && <p role="alert" className={errorClass}>Não foi possível concluir o cadastro. Tente novamente.</p>}
       <button
         type="submit"
-        disabled={isSubmitting}
-        className="w-full bg-[#1A1917] text-[#EDE7DB] rounded-xl px-6 py-4 text-sm font-semibold tracking-wide hover:bg-[#2B6B9B] transition-colors disabled:opacity-60 disabled:cursor-wait"
+        disabled={previewOnly || isSubmitting}
+        aria-describedby={previewOnly ? 'frameworks-form-status' : undefined}
+        className="w-full bg-[#1A1917] text-[#EDE7DB] rounded-xl px-6 py-4 text-sm font-semibold tracking-wide hover:bg-[#2B6B9B] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
       >
         {isSubmitting ? 'Enviando…' : (isFrameworks ? 'Baixar o material gratuito' : 'Baixar o playbook gratuito →')}
       </button>
 
+      {previewOnly && (
+        <p id="frameworks-form-status" className="text-sm text-[#6E6A60] text-center">
+          O download será liberado quando o PDF estiver disponível.
+        </p>
+      )}
       {!isFrameworks && <p className="text-[11px] text-[#6E6A60] text-center">
         Leva 30 segundos. Sem spam — só o playbook e conteúdo que vale seu tempo.
       </p>}

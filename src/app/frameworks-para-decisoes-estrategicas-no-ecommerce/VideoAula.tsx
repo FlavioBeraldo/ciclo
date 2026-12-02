@@ -106,7 +106,7 @@ export default function VideoAula() {
       <div className={styles.video} ref={container}>
         {active ? <Script src="https://www.youtube.com/iframe_api" strategy="afterInteractive" /> : (
           <button type="button" className={styles.play} aria-label="Reproduzir aula gratuita" onClick={() => setActive(true)}>
-            <Image src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`} alt="" fill sizes="(max-width: 900px) 94vw, 840px" unoptimized />
+            <Image src={`https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`} alt="" fill sizes="(max-width: 900px) 94vw, 840px" unoptimized />
             <span><Play size={26} fill="currentColor" aria-hidden="true" /></span>
           </button>
         )}

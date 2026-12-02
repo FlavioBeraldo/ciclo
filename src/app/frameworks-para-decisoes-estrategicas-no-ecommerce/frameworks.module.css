@@ -1,9 +1,52 @@
 .page {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   min-height: 100vh;
-  background: #080808;
+  background:
+    radial-gradient(ellipse at 50% 14%, #1f1f1f 0, #0d0d0d 39rem, transparent 65rem),
+    #080808;
   color: #fff;
   font-family: var(--font-inter), Arial, sans-serif;
-  padding: clamp(3rem, 7vw, 6rem) clamp(1rem, 4vw, 3rem) 5rem;
+  padding: clamp(2.5rem, 5vw, 4.5rem) clamp(1rem, 4vw, 3rem) 5rem;
+}
+
+.page::before,
+.page::after {
+  position: absolute;
+  z-index: -1;
+  content: "";
+  pointer-events: none;
+}
+
+.page::before {
+  inset: 0 0 auto;
+  height: clamp(46rem, 94vw, 84rem);
+  background:
+    repeating-radial-gradient(ellipse at 15% -17%, transparent 0 51px, #ffffff17 52px 53px, transparent 54px 73px),
+    repeating-radial-gradient(ellipse at 97% 38%, transparent 0 90px, #ffffff0f 91px 92px, transparent 93px 115px);
+  mask-image: linear-gradient(#000 0%, #000 55%, transparent 95%);
+}
+
+.page::after {
+  inset: clamp(26rem, 56vw, 50rem) auto auto -18rem;
+  width: clamp(31rem, 64vw, 57rem);
+  aspect-ratio: 1;
+  border: 1px solid #ffffff17;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2rem #ffffff08, 0 0 0 5rem #ffffff06, 0 0 0 9rem #ffffff04;
+}
+
+.hero {
+  margin-inline: auto;
+  text-align: center;
+}
+
+.logo {
+  display: block;
+  width: clamp(7.25rem, 13vw, 10rem);
+  height: auto;
+  margin: 0 auto clamp(1.6rem, 4vw, 2.75rem);
 }
 
 .content {
@@ -103,7 +146,17 @@
 }
 
 .pending { line-height: 1.55; }
-.deck .pending { color: #c1c1c1; }
+.deck .pending {
+  display: grid;
+  aspect-ratio: 16 / 9;
+  place-items: center;
+  padding: 1.25rem;
+  border: 1px solid #ffffff30;
+  border-radius: 0.85rem;
+  background: #161616c9;
+  color: #c1c1c1;
+  text-align: center;
+}
 
 .slides {
   overflow: hidden;
