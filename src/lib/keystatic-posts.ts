@@ -5,6 +5,41 @@ import config from '../../keystatic.config'
 
 const reader = createReader(process.cwd(), config)
 
+// Bloco {% youtube id="..." titulo="..." /%} dos artigos (ver keystatic.config.ts).
+// Vira um iframe do youtube-nocookie com carregamento tardio: só baixa quando o
+// leitor chega perto do vídeo, sem cookie de rastreio do YouTube antes do play.
+// O estilo vai inline porque a folha do artigo é protegida (interiors.css).
+// ID fora do formato do YouTube não renderiza nada.
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/
+const markdocConfig: Markdoc.Config = {
+  tags: {
+    youtube: {
+      selfClosing: true,
+      attributes: {
+        id: { type: String, required: true },
+        titulo: { type: String },
+      },
+      transform(node) {
+        const { id, titulo } = node.attributes as { id?: string; titulo?: string }
+        if (!id || !YOUTUBE_ID.test(id)) return null
+        const titulo_ = titulo || 'Vídeo do YouTube'
+        return new Markdoc.Tag('figure', { class: 'article-video' }, [
+          new Markdoc.Tag('iframe', {
+            src: `https://www.youtube-nocookie.com/embed/${id}`,
+            title: titulo_,
+            loading: 'lazy',
+            allow: 'accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+            referrerpolicy: 'strict-origin-when-cross-origin',
+            allowfullscreen: true,
+            style: 'display:block;width:100%;aspect-ratio:16/9;height:auto;min-height:0;border:0;border-radius:10px;background:#111110',
+          }),
+          ...(titulo ? [new Markdoc.Tag('figcaption', {}, [titulo])] : []),
+        ])
+      },
+    },
+  },
+}
+
 // Agendamento de publicação: posts com data futura só entram no ar na hora
 // marcada (publishHour, padrão 9h, fuso de Brasília) do dia marcado. Como
 // /blog lê isso a cada requisição e as páginas de post revalidam via ISR,
@@ -102,7 +137,7 @@ export async function getKeystatiPostBySlug(
     const contentValue = entry.content as unknown as { node: MarkdocNode } | null
     let html = ''
     if (contentValue?.node) {
-      const transformed = Markdoc.transform(contentValue.node)
+      const transformed = Markdoc.transform(contentValue.node, markdocConfig)
       html = Markdoc.renderers.html(transformed) ?? ''
     }
 

@@ -1,4 +1,5 @@
 import { config, fields, collection } from '@keystatic/core'
+import { block } from '@keystatic/core/content-components'
 
 const CATEGORIES = [
   'Estratégia', 'Performance', 'Retenção', 'CRM', 'Social', 'Crescimento',
@@ -55,7 +56,24 @@ export default config({
           defaultValue: 5,
           validation: { min: 1 },
         }),
-        content: fields.markdoc({ label: 'Conteúdo' }),
+        content: fields.markdoc({
+          label: 'Conteúdo',
+          // Vídeo do YouTube dentro do artigo: {% youtube id="..." titulo="..." /%}.
+          // Renderizado em src/lib/keystatic-posts.ts.
+          components: {
+            youtube: block({
+              label: 'Vídeo do YouTube',
+              schema: {
+                id: fields.text({
+                  label: 'ID do vídeo',
+                  description: 'O código depois de "watch?v=" no link do YouTube (11 caracteres).',
+                  validation: { length: { min: 11, max: 11 } },
+                }),
+                titulo: fields.text({ label: 'Título (acessibilidade e legenda)' }),
+              },
+            }),
+          },
+        }),
       },
     }),
   },
